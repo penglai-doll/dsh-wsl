@@ -3,15 +3,12 @@
 # bash commands execute inside WSL instead of the local PTY shell (which
 # `subprocess-local` cannot spawn on win32 at all).
 #
-# Two execution paths are provided, both Windows-only (the groups disable on
-# non-win32; Linux/macOS hosts should use the shipped `minimal` preset):
-#   wsl-shell        — `bash` tool over wsl.exe, a fresh shell per call.
-#   persistent-shell — persistent PTY bash via the `dsh-wsl` terminal
-#                      backend (node-pty ConPTY -> wsl.exe -> bash), the
-#                      WSL equivalent of the original persistent shell.
+# A persistent PTY bash is provided through the `dsh-wsl` terminal backend
+# (node-pty ConPTY -> wsl.exe -> bash), matching the shipped `minimal`
+# preset's single-shell tool surface without registering `bash` twice.
 #
 # Sandbox: commands inside the WSL VM cannot be confined by the Windows
-# restricted-token sandbox, so both paths gate on the danger-full-access
+# restricted-token sandbox, so this path gates on the danger-full-access
 # policy — switch the session to full access, or let the model retry a single
 # command with sandbox_permissions: "danger-full-access" + justification.
 #
@@ -33,9 +30,8 @@
         /mnt/d/dir/file inside WSL (lowercase drive letter under /mnt). Use
         Windows-style paths with file tools (str_replace_editor) and /mnt/...
         paths inside bash commands.
-      * Each bash call is a fresh shell: no state (cwd, variables, functions)
-        persists between calls. Combine steps into one command or use absolute
-        /mnt paths instead of relying on `cd`.
+      * Bash uses one persistent WSL session: cwd, variables and functions
+        survive between calls during the conversation.
       * Files under the WSL home directory (/home/...) live in the WSL
         filesystem and are not reachable by file tools; keep project work
         under /mnt/<drive>/....
@@ -47,34 +43,6 @@
         the user to switch the session to full access (完全访问) mode.
     complete: true
     includeRuntimeContext: false
-
-# The shell provider is an agent-owned service, so it lives in an entry-local
-# realm like the shipped preset's PTY registry did. The executor consumes the
-# host subprocess service, while the tool registers into this agent's scoped
-# catalog. The local module carries no package imports because preset-local
-# files resolve against the preset directory, not DSH's node_modules.
-- id: wsl-shell
-  name: cordis:group
-  group: true
-  disabled: !!js process.platform !== 'win32'
-  isolate:
-    shell: true
-  config:
-    - id: wsl-executor
-      name: ./wsl-executor.mjs
-      config:
-        # distro 留空则使用 WSL 默认发行版；显式指定如 'Ubuntu' / 'archlinux'
-        distro: Ubuntu
-        timeoutMs: 120000
-        maxTimeoutMs: 600000
-        maxOutputBytes: 64000
-        maxSpillBytes: 67108864
-        graceMs: 3000
-
-    - id: tool-bash
-      name: '@deepseek-ai/dsh-tool-bash'
-      config:
-        enableRunInBackground: false
 
 # Persistent PTY bash: the WSL equivalent of the shipped preset's persistent
 # shell. The `dsh-wsl` row registers its terminal backend into this group's
