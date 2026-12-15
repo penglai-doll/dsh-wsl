@@ -1,13 +1,30 @@
 // Sanitizer + session readiness unit tests (no live WSL needed).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { TerminalSanitizer, WslPtySession, chosenDistro } from '../lib/backend.js'
+import { TerminalSanitizer, WslPtySession, chosenDistro, currentSandboxMode } from '../lib/backend.js'
 
 test('backend chosenDistro: settings win, config falls back', () => {
   assert.equal(chosenDistro('Ubuntu', undefined), 'Ubuntu')
   assert.equal(chosenDistro('Ubuntu', { get: () => ({ distro: 'archlinux' }) }), 'archlinux')
   assert.equal(chosenDistro('Ubuntu', { get: () => ({ distro: '' }) }), 'Ubuntu')
   assert.equal(chosenDistro('Ubuntu', { get: () => { throw new Error('no ns') } }), 'Ubuntu')
+})
+
+test('currentSandboxMode prefers Alpha session projections', () => {
+  const session = { events: [{ type: 'sandbox/mode', data: { mode: 'read-only' } }] }
+  const projections = { stateOf: (value, key) => {
+    assert.equal(value, session)
+    assert.equal(key, 'sandboxMode')
+    return 'danger-full-access'
+  } }
+  assert.equal(currentSandboxMode(projections, session, { defaultMode: 'workspace-write' }), 'danger-full-access')
+})
+
+test('currentSandboxMode falls back without iterating missing Alpha events', () => {
+  assert.equal(currentSandboxMode(undefined, {}, { defaultMode: 'workspace-write' }), 'workspace-write')
+  assert.equal(currentSandboxMode(undefined, {
+    events: [{ type: 'sandbox/mode', data: { mode: 'read-only' } }],
+  }, { defaultMode: 'workspace-write' }), 'read-only')
 })
 
 const FULL = '\u001b[?25h\u001b]777;pid;290\u0007\u001b]133;D;0\u0007dsh> '
